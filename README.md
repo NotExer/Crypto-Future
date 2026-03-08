@@ -1,4 +1,4 @@
-# 🚀 Crypto Future - Alertas de Precio
+# Crypto Future - Alertas de Precio
 
 Aplicación web que monitorea precios de criptomonedas en tiempo real usando la API de CoinGecko y envía notificaciones por correo electrónico cuando el precio supera o baja de un umbral configurado.
 
