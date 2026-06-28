@@ -2,6 +2,10 @@
 
 Aplicación web que monitorea precios de criptomonedas en tiempo real usando la API de CoinGecko y envía notificaciones por correo electrónico cuando el precio supera o baja de un umbral configurado.
 
+##  Preview
+
+**Visita el sitio:**  [https://crypto-future-olive.vercel.app](https://crypto-future-olive.vercel.app)
+
 ## Características
 
 - Búsqueda de criptomonedas por nombre o símbolo
