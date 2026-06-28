@@ -4,62 +4,95 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Crypto Future</title>
+    <link rel="icon" type="image/png" href="/icon.png">
+    <link rel="apple-touch-icon" href="/icon.png">
     <link rel="stylesheet" href="/static/style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 </head>
 <body>
-
-    <!-- NAV -->
     <nav class="nav">
         <div class="nav-inner">
             <div class="nav-logo">
-                <svg class="logo-icon" viewBox="0 0 32 32" width="28" height="28">
-                    <rect width="32" height="32" rx="6" fill="#f0b90b"/>
-                    <path d="M16 6l3 3-5 5-3-3zm0 20l-3-3 5-5 3 3zm-6-10l3-3 5 5-3 3zm12 0l-3 3-5-5 3-3z" fill="#0b0e11"/>
-                </svg>
+                <img class="logo-icon" src="/icon.png" alt="" width="28" height="28">
                 <span>Crypto Future</span>
             </div>
             <div class="nav-links">
-                <a href="#chart-section">Notificame</a>
+                <a href="#chart-section">Alertas</a>
                 <a href="#market-section">Mercado</a>
-                <a href="#about-section">Acerca de</a>
+                <a href="#about-section">Proceso</a>
             </div>
         </div>
     </nav>
 
-    <!-- SECTION 1: HERO -->
     <section class="hero" id="hero-section">
-        <div class="hero-content">
-            <div class="hero-badge">Alertas inteligentes de criptomonedas</div>
-            <h1>Monitorea el mercado.<br>Recibe alertas al instante.</h1>
-            <p class="hero-sub">Configura topes de precio y recibe notificaciones cuando tus criptomonedas favoritas alcancen el valor que esperas.</p>
-            <a href="#chart-section" class="btn-cta">Comenzar ahora</a>
-        </div>
-        <div class="hero-visual">
-            <div class="hero-stats">
-                <div class="hero-stat" id="hero-btc">
-                    <span class="stat-label">BTC / USD</span>
-                    <span class="stat-value">--</span>
+        <div class="hero-shell">
+            <div class="hero-content">
+                <div class="hero-badge">Monitoreo claro y alertas precisas</div>
+                <h1>Controla tus criptomonedas con una interfaz limpia y rápida.</h1>
+                <p class="hero-sub">Revisa precios, compara tendencias y activa alertas con una experiencia más sobria, directa y fácil de usar.</p>
+                <div class="hero-actions">
+                    <a href="#chart-section" class="btn-cta">Crear alerta</a>
+                    <a href="#market-section" class="btn-ghost">Ver mercado</a>
                 </div>
-                <div class="hero-stat" id="hero-eth">
-                    <span class="stat-label">ETH / USD</span>
-                    <span class="stat-value">--</span>
+                <div class="hero-mini-stats">
+                    <div class="hero-stat" id="hero-btc">
+                        <span class="stat-label">BTC / USD</span>
+                        <span class="stat-value">--</span>
+                    </div>
+                    <div class="hero-stat" id="hero-eth">
+                        <span class="stat-label">ETH / USD</span>
+                        <span class="stat-value">--</span>
+                    </div>
+                    <div class="hero-stat" id="hero-bnb">
+                        <span class="stat-label">BNB / USD</span>
+                        <span class="stat-value">--</span>
+                    </div>
                 </div>
-                <div class="hero-stat" id="hero-bnb">
-                    <span class="stat-label">BNB / USD</span>
-                    <span class="stat-value">--</span>
+            </div>
+            <div class="hero-visual">
+                <div class="hero-card">
+                    <div class="hero-card-top">
+                        <span class="hero-card-kicker">Resumen en vivo</span>
+                        <span class="hero-card-status">Actualización automática</span>
+                    </div>
+                    <div class="hero-card-grid">
+                        <div class="hero-card-metric">
+                            <span>Seleccionada</span>
+                            <strong id="hero-selected">Bitcoin</strong>
+                        </div>
+                        <div class="hero-card-metric">
+                            <span>Moneda</span>
+                            <strong id="hero-currency">USD</strong>
+                        </div>
+                        <div class="hero-card-metric">
+                            <span>Horizonte</span>
+                            <strong>7 días</strong>
+                        </div>
+                        <div class="hero-card-metric">
+                            <span>Estado</span>
+                            <strong id="hero-price-state">Cargando</strong>
+                        </div>
+                        <div class="hero-card-metric hero-card-chart-card">
+                            <div class="hero-card-chart-head">
+                                <span>Tendencia 7 días</span>
+                                <strong id="hero-chart-price">--</strong>
+                            </div>
+                            <div class="hero-card-chart-wrap">
+                                <canvas id="hero-sparkline"></canvas>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- SECTION 2: CHART / TRADING -->
     <section class="section" id="chart-section">
         <div class="section-inner">
             <div class="section-header">
                 <h2>Configura tu alerta</h2>
-                <p>Busca una criptomoneda, visualiza su historial y establece los topes de precio.</p>
+                <p>Busca una criptomoneda, visualiza su historial y define el umbral exacto que quieres vigilar.</p>
             </div>
 
             <div class="chart-panel">
@@ -89,37 +122,36 @@
                 <div class="chart-container" id="chart-wrapper">
                     <canvas id="price-chart"></canvas>
                     <div class="chart-overlay" id="chart-overlay">
-                        <span class="chart-hint" id="chart-hint">Doble clic = agregar topes / Arrastrar = desplazar / Scroll = zoom</span>
+                        <span class="chart-hint" id="chart-hint">Doble clic para agregar umbrales, arrastra para mover y usa la rueda para acercar o alejar</span>
                     </div>
                 </div>
 
                 <div class="threshold-controls">
                     <div class="threshold-group">
-                        <label>Tope alto</label>
+                        <label>Umbral superior</label>
                         <div class="threshold-input-wrap">
-                            <input type="number" id="price-above" step="any" placeholder="Precio maximo">
-                            <button class="btn-set-line" id="btn-set-above" title="Mostrar en grafico">Aplicar</button>
+                            <input type="number" id="price-above" step="any" placeholder="Precio máximo">
+                            <button class="btn-set-line" id="btn-set-above" title="Mostrar en gráfico">Aplicar</button>
                         </div>
                     </div>
                     <div class="threshold-group">
-                        <label>Tope bajo</label>
+                        <label>Umbral inferior</label>
                         <div class="threshold-input-wrap">
-                            <input type="number" id="price-below" step="any" placeholder="Precio minimo">
-                            <button class="btn-set-line" id="btn-set-below" title="Mostrar en grafico">Aplicar</button>
+                            <input type="number" id="price-below" step="any" placeholder="Precio mínimo">
+                            <button class="btn-set-line" id="btn-set-below" title="Mostrar en gráfico">Aplicar</button>
                         </div>
                     </div>
-                    <button class="btn-notify" id="btn-open-modal">Activar notificacion</button>
+                    <button class="btn-notify" id="btn-open-modal">Activar notificación</button>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- SECTION 3: MARKET / LIVE CRYPTOS -->
     <section class="section section-dark" id="market-section">
         <div class="section-inner">
             <div class="section-header">
                 <h2>Mercado en tiempo real</h2>
-                <p>Principales criptomonedas por capitalizacion de mercado.</p>
+                <p>Principales criptomonedas por capitalización de mercado, con lectura rápida del rendimiento.</p>
             </div>
             <div class="market-grid" id="market-grid">
                 <div class="loading-text">Cargando datos del mercado...</div>
@@ -127,39 +159,37 @@
         </div>
     </section>
 
-    <!-- SECTION 4: HOW IT WORKS -->
     <section class="section" id="about-section">
         <div class="section-inner">
             <div class="section-header">
-                <h2>Como funciona</h2>
-                <p>Tres simples pasos para no perder ninguna oportunidad.</p>
+                <h2>Cómo funciona</h2>
+                <p>Tres pasos simples para seguir el mercado sin distraerte.</p>
             </div>
             <div class="steps-grid">
                 <div class="step-card">
                     <div class="step-number">01</div>
                     <h3>Selecciona</h3>
-                    <p>Busca entre miles de criptomonedas y selecciona la que deseas monitorear. Elige tu moneda de referencia.</p>
+                    <p>Busca la criptomoneda que quieres seguir y define la moneda de referencia.</p>
                 </div>
                 <div class="step-card">
                     <div class="step-number">02</div>
                     <h3>Configura</h3>
-                    <p>Establece topes de precio alto y bajo. Visualiza los umbrales directamente en la grafica del historial.</p>
+                    <p>Establece umbrales superior e inferior y visualízalos sobre el historial.</p>
                 </div>
                 <div class="step-card">
                     <div class="step-number">03</div>
                     <h3>Recibe alertas</h3>
-                    <p>Ingresa tu correo y recibe una notificacion al instante cuando el precio cruce los limites que definiste.</p>
+                    <p>Ingresa tu correo y recibe una alerta cuando el precio cruce el límite elegido.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- SECTION 5: ADVANTAGES -->
     <section class="section section-dark" id="advantages-section">
         <div class="section-inner">
             <div class="section-header">
                 <h2>Ventajas</h2>
-                <p>Por que usar Crypto Future para monitorear tus inversiones.</p>
+                <p>Una experiencia visual más ordenada, con menos ruido y decisiones más rápidas.</p>
             </div>
             <div class="advantages-grid">
                 <div class="advantage-card">
@@ -169,7 +199,7 @@
                         </svg>
                     </div>
                     <h3>Monitoreo 24/7</h3>
-                    <p>El sistema revisa los precios automaticamente cada minuto, incluso mientras duermes.</p>
+                    <p>El sistema revisa precios de forma continua para que no tengas que estar pendiente.</p>
                 </div>
                 <div class="advantage-card">
                     <div class="advantage-icon">
@@ -178,7 +208,7 @@
                         </svg>
                     </div>
                     <h3>Notificaciones por email</h3>
-                    <p>Recibe alertas directamente en tu bandeja de entrada, sin necesidad de instalar aplicaciones.</p>
+                    <p>Recibe avisos directamente en tu bandeja de entrada sin instalar nada adicional.</p>
                 </div>
                 <div class="advantage-card">
                     <div class="advantage-icon">
@@ -187,7 +217,7 @@
                         </svg>
                     </div>
                     <h3>Datos en tiempo real</h3>
-                    <p>Precios actualizados directamente desde CoinGecko, una de las fuentes mas confiables del mercado.</p>
+                    <p>Precios actualizados desde CoinGecko con caché para reducir esperas innecesarias.</p>
                 </div>
                 <div class="advantage-card">
                     <div class="advantage-icon">
@@ -196,7 +226,7 @@
                         </svg>
                     </div>
                     <h3>Multiples monedas</h3>
-                    <p>Soporta USD, COP, EUR y muchas mas divisas para ver precios en tu moneda local.</p>
+                    <p>Soporta USD, COP, EUR y otras divisas para trabajar en tu moneda local.</p>
                 </div>
                 <div class="advantage-card">
                     <div class="advantage-icon">
@@ -205,7 +235,7 @@
                         </svg>
                     </div>
                     <h3>Graficas interactivas</h3>
-                    <p>Visualiza el historial de precios con graficas claras y lineas de tope para tomar mejores decisiones.</p>
+                    <p>Visualiza el historial con controles simples y referencias claras sobre la gráfica.</p>
                 </div>
                 <div class="advantage-card">
                     <div class="advantage-icon">
@@ -214,28 +244,26 @@
                         </svg>
                     </div>
                     <h3>100% gratuito</h3>
-                    <p>Sin planes de pago ni limites ocultos. Crea todas las alertas que necesites.</p>
+                    <p>Sin planes de pago ni límites ocultos. Crea las alertas que necesites.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- FOOTER -->
     <footer class="footer">
         <p>Crypto Future &middot; Datos proporcionados por CoinGecko</p>
     </footer>
 
-    <!-- MODAL -->
     <div class="modal-overlay hidden" id="modal-overlay">
         <div class="modal">
             <div class="modal-header">
-                <h3>Activar notificacion</h3>
+                <h3>Activar notificación</h3>
                 <button class="modal-close" id="modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <p id="modal-summary"></p>
                 <div class="form-group">
-                    <label for="email">Correo electronico</label>
+                    <label for="email">Correo electrónico</label>
                     <input type="email" id="email" placeholder="tu@correo.com" required>
                 </div>
             </div>
@@ -248,7 +276,11 @@
 
     <input type="hidden" id="crypto-id" value="bitcoin">
     <input type="hidden" id="crypto-name" value="Bitcoin">
+    <input type="hidden" id="crypto-symbol" value="BTC">
 
+    <script>
+        window.__INITIAL_DATA__ = {{ initial_data | tojson }};
+    </script>
     <script src="/static/app.js"></script>
 </body>
 </html>

@@ -1,8 +1,12 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
+const bootstrapData = window.__INITIAL_DATA__ || {};
+const requestCache = new Map();
+
 let priceChart = null;
-let selectedCrypto = { id: "bitcoin", name: "Bitcoin" };
+let heroSparkChart = null;
+let selectedCrypto = { id: "bitcoin", name: "Bitcoin", symbol: "BTC" };
 let currentDays = 7;
 let searchTimeout = null;
 
@@ -17,9 +21,22 @@ let yPadding = 0.05; // 5% extra margin on Y axis
 // Drag lines state
 let dragLines = []; // [{value, el}]
 let activeDrag = null;
+let revealObserver = null;
+
+async function fetchJsonCached(url, ttlMs = 15000) {
+    const now = Date.now();
+    const cached = requestCache.get(url);
+    if (cached && cached.expiresAt > now) return cached.data;
+
+    const res = await fetch(url);
+    const data = await res.json();
+    requestCache.set(url, { data, expiresAt: now + ttlMs });
+    return data;
+}
 
 // ── INIT ──
 document.addEventListener("DOMContentLoaded", async () => {
+    setupRevealAnimations();
     setupSearch();
     setupTimeTabs();
     setupThresholds();
@@ -27,9 +44,84 @@ document.addEventListener("DOMContentLoaded", async () => {
     setupChartInteraction();
     $("#currency").addEventListener("change", loadChart);
 
-    await loadMarket();
-    await loadChart();
+    hydrateInitialState();
+
+    await Promise.all([
+        loadHeroPrices(),
+        loadMarket(),
+        loadChart(),
+    ]);
 });
+
+function setupRevealAnimations() {
+    const nodes = [
+        ".hero-content",
+        ".hero-visual",
+        ".section-header",
+        ".chart-panel",
+        ".step-card",
+        ".advantage-card",
+        ".footer",
+    ];
+
+    const items = document.querySelectorAll(nodes.join(", "));
+    items.forEach((el, idx) => {
+        el.classList.add("reveal");
+        if (idx % 3 === 1) el.classList.add("reveal-delay-1");
+        if (idx % 3 === 2) el.classList.add("reveal-delay-2");
+    });
+
+    const supportsObserver = "IntersectionObserver" in window;
+    if (!supportsObserver) {
+        items.forEach((el) => el.classList.add("reveal-visible"));
+        return;
+    }
+
+    revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add("reveal-visible");
+            revealObserver.unobserve(entry.target);
+        });
+    }, { threshold: 0.14 });
+
+    items.forEach((el) => revealObserver.observe(el));
+}
+
+function hydrateInitialState() {
+    selectedCrypto.symbol = $("#crypto-symbol").value || selectedCrypto.symbol || "";
+
+    if (bootstrapData.market?.length) {
+        updateHeroPrices(bootstrapData.market);
+        renderMarket(bootstrapData.market);
+    }
+
+    if (bootstrapData.chart?.prices?.length) {
+        renderBootstrappedChart("usd", bootstrapData.chart);
+    }
+
+    if (bootstrapData.prices?.bitcoin != null) {
+        $("#chart-price").textContent = `USD ${formatNum(bootstrapData.prices.bitcoin)}`;
+    }
+}
+
+async function loadHeroPrices() {
+    try {
+        const coins = await Promise.all([
+            fetchJsonCached("/api/price?crypto_id=bitcoin&currency=usd&symbol=BTC", 5000),
+            fetchJsonCached("/api/price?crypto_id=ethereum&currency=usd&symbol=ETH", 5000),
+            fetchJsonCached("/api/price?crypto_id=binancecoin&currency=usd&symbol=BNB", 5000),
+        ]);
+
+        updateHeroPrices([
+            { id: "bitcoin", current_price: coins[0]?.price, price_change_percentage_24h: 0 },
+            { id: "ethereum", current_price: coins[1]?.price, price_change_percentage_24h: 0 },
+            { id: "binancecoin", current_price: coins[2]?.price, price_change_percentage_24h: 0 },
+        ]);
+    } catch (e) {
+        console.error("Error loading hero prices:", e);
+    }
+}
 
 // ── HERO PRICES ──
 function updateHeroPrices(coins) {
@@ -41,8 +133,9 @@ function updateHeroPrices(coins) {
         if (!el) continue;
         const change = c.price_change_percentage_24h || 0;
         el.textContent = `$${formatNum(c.current_price)}`;
-        el.style.color = change >= 0 ? "var(--green)" : "var(--red)";
+        el.style.color = change >= 0 ? "var(--success)" : "var(--danger)";
     }
+    $("#hero-price-state").textContent = "En vivo";
 }
 
 // ── SEARCH ──
@@ -68,16 +161,17 @@ function renderSearch(coins) {
     const dd = $("#search-results");
     if (!coins.length) { dd.classList.add("hidden"); return; }
     dd.innerHTML = coins.map(c =>
-        `<div class="search-item" data-id="${c.id}" data-name="${c.name}">
+        `<div class="search-item" data-id="${c.id}" data-name="${c.name}" data-symbol="${c.symbol}">
             <img src="${c.thumb}" alt=""><span>${c.name}</span><span class="sym">${c.symbol}</span>
         </div>`
     ).join("");
     dd.classList.remove("hidden");
     dd.querySelectorAll(".search-item").forEach(el => {
         el.addEventListener("click", () => {
-            selectedCrypto = { id: el.dataset.id, name: el.dataset.name };
+            selectedCrypto = { id: el.dataset.id, name: el.dataset.name, symbol: el.dataset.symbol || "" };
             $("#crypto-id").value = el.dataset.id;
             $("#crypto-name").value = el.dataset.name;
+            $("#crypto-symbol").value = el.dataset.symbol || "";
             $("#crypto-search").value = "";
             dd.classList.add("hidden");
             $("#price-above").value = "";
@@ -105,15 +199,15 @@ function setupTimeTabs() {
 async function loadChart() {
     const currency = $("#currency").value;
     const cryptoId = selectedCrypto.id;
+    const symbol = selectedCrypto.symbol || $("#crypto-symbol").value || "";
     $("#chart-crypto-name").textContent = selectedCrypto.name;
     $("#chart-price").textContent = "Cargando...";
 
     try {
-        const chartRes = await fetch(`/api/market_chart?crypto_id=${cryptoId}&currency=${currency}&days=${currentDays}`);
-        const chartData = await chartRes.json();
-
-        const priceRes = await fetch(`/api/price?crypto_id=${cryptoId}&currency=${currency}`);
-        const priceData = await priceRes.json();
+        const [chartData, priceData] = await Promise.all([
+            fetchJsonCached(`/api/market_chart?crypto_id=${cryptoId}&currency=${currency}&days=${currentDays}&symbol=${encodeURIComponent(symbol)}`, 15000),
+            fetchJsonCached(`/api/price?crypto_id=${cryptoId}&currency=${currency}&symbol=${encodeURIComponent(symbol)}`, 5000),
+        ]);
 
         if (priceData.price != null) {
             $("#chart-price").textContent = `${currency.toUpperCase()} ${formatNum(priceData.price)}`;
@@ -129,10 +223,89 @@ async function loadChart() {
         yPadding = 0.05;
 
         renderChartView(currency);
+        renderHeroSparkline(currency, fullData);
+        $("#hero-currency").textContent = currency.toUpperCase();
+        $("#hero-selected").textContent = selectedCrypto.name;
+        $("#hero-price-state").textContent = "En vivo";
+        $("#hero-chart-price").textContent = `${currency.toUpperCase()} ${formatNum(priceData.price)}`;
     } catch (e) {
         console.error("Error loading chart:", e);
         $("#chart-price").textContent = "Error al cargar datos";
     }
+}
+
+function renderBootstrappedChart(currency, chartData) {
+    const prices = chartData.prices || [];
+    if (!prices.length) return;
+
+    fullLabels = prices.map(p => formatDateLabel(p[0], currentDays));
+    fullData = prices.map(p => p[1]);
+    viewStart = 0;
+    viewEnd = fullData.length;
+    yPadding = 0.05;
+
+    $("#chart-crypto-name").textContent = selectedCrypto.name;
+    $("#hero-selected").textContent = selectedCrypto.name;
+    $("#hero-currency").textContent = currency.toUpperCase();
+    renderChartView(currency);
+    renderHeroSparkline(currency, fullData);
+    $("#hero-chart-price").textContent = `${currency.toUpperCase()} ${formatNum(fullData[fullData.length - 1])}`;
+}
+
+function renderHeroSparkline(currency, data) {
+    const canvas = $("#hero-sparkline");
+    if (!canvas || !data?.length) return;
+
+    if (heroSparkChart) heroSparkChart.destroy();
+
+    const colorUp = "#0f8a5f";
+    const colorDown = "#b54848";
+    const first = data[0] || 0;
+    const last = data[data.length - 1] || 0;
+    const color = last >= first ? colorUp : colorDown;
+
+    heroSparkChart = new Chart(canvas, {
+        type: "line",
+        data: {
+            labels: data.map((_, i) => i),
+            datasets: [{
+                data,
+                borderColor: color,
+                backgroundColor: last >= first ? "rgba(15,138,95,0.14)" : "rgba(181,72,72,0.14)",
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0.35,
+                fill: true,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    enabled: true,
+                    backgroundColor: "#111827",
+                    borderColor: "#d7d2c8",
+                    borderWidth: 1,
+                    titleColor: "#9ca3af",
+                    bodyColor: "#ffffff",
+                    displayColors: false,
+                    callbacks: {
+                        label: (item) => `${currency.toUpperCase()} ${formatNum(item.parsed.y)}`,
+                    },
+                },
+            },
+            scales: {
+                x: { display: false },
+                y: { display: false },
+            },
+            elements: {
+                line: { capBezierPoints: true },
+            },
+        },
+    });
 }
 
 function formatDateLabel(ts, days) {
@@ -156,8 +329,8 @@ function renderChartView(currency) {
 
     const firstPrice = data[0] || 0;
     const lastPrice = data[data.length - 1] || 0;
-    const lineColor = lastPrice >= firstPrice ? "#0ecb81" : "#f6465d";
-    const fillColor = lastPrice >= firstPrice ? "rgba(14,203,129,0.06)" : "rgba(246,70,93,0.06)";
+    const lineColor = lastPrice >= firstPrice ? "#0f8a5f" : "#b54848";
+    const fillColor = lastPrice >= firstPrice ? "rgba(15,138,95,0.75)" : "rgba(181,72,72,0.75)";
 
     // Compute Y range with padding so drag-lines have room
     let dataMin = Math.min(...data);
@@ -171,17 +344,19 @@ function renderChartView(currency) {
     const yMax = dataMax + range * yPadding;
 
     priceChart = new Chart(ctx, {
-        type: "line",
+        type: "bar",
         data: {
             labels,
             datasets: [{
                 data,
                 borderColor: lineColor,
-                borderWidth: 1.5,
                 backgroundColor: fillColor,
-                fill: true,
-                pointRadius: 0,
-                tension: 0.1,
+                borderWidth: 0,
+                borderRadius: 6,
+                borderSkipped: false,
+                barPercentage: 1.0,
+                categoryPercentage: 1.0,
+                maxBarThickness: 12,
             }],
         },
         options: {
@@ -193,11 +368,11 @@ function renderChartView(currency) {
                 legend: { display: false },
                 annotation: { annotations: {} },
                 tooltip: {
-                    backgroundColor: "#1e2329",
-                    borderColor: "#2b3139",
+                    backgroundColor: "#111827",
+                    borderColor: "#d7d2c8",
                     borderWidth: 1,
-                    titleColor: "#848e9c",
-                    bodyColor: "#eaecef",
+                    titleColor: "#9ca3af",
+                    bodyColor: "#ffffff",
                     bodyFont: { weight: "600" },
                     displayColors: false,
                     callbacks: {
@@ -209,14 +384,14 @@ function renderChartView(currency) {
             scales: {
                 x: {
                     display: true,
-                    grid: { color: "rgba(43,49,57,0.5)", drawBorder: false },
+                    grid: { color: "rgba(215,210,200,0.55)", drawBorder: false },
                     ticks: { color: "#5e6673", maxTicksLimit: 8, maxRotation: 0 },
                 },
                 y: {
                     display: true,
                     min: yMin,
                     max: yMax,
-                    grid: { color: "rgba(43,49,57,0.5)", drawBorder: false },
+                    grid: { color: "rgba(215,210,200,0.55)", drawBorder: false },
                     ticks: { color: "#5e6673", callback: (v) => formatNum(v) },
                 },
             },
@@ -530,8 +705,7 @@ function setupThresholds() {
 // ── MARKET CARDS ──
 async function loadMarket() {
     try {
-        const res = await fetch("/api/top_coins?currency=usd&count=10");
-        const coins = await res.json();
+        const coins = await fetchJsonCached("/api/top_coins?currency=usd&count=10", 30000);
         updateHeroPrices(coins);
         renderMarket(coins);
     } catch (e) {
@@ -543,7 +717,7 @@ async function loadMarket() {
 function renderMarket(coins) {
     const grid = $("#market-grid");
     grid.innerHTML = coins.map((c, i) => `
-        <div class="market-card" data-id="${c.id}" data-name="${c.name}">
+        <div class="market-card reveal" data-id="${c.id}" data-name="${c.name}" data-symbol="${c.symbol}">
             <div class="market-card-header">
                 <img src="${c.image}" alt="${c.name}">
                 <span class="name">${c.name}</span>
@@ -561,11 +735,16 @@ function renderMarket(coins) {
         </div>
     `).join("");
 
+    grid.querySelectorAll(".market-card").forEach((card, index) => {
+        card.classList.add(`reveal-delay-${Math.min((index % 3) + 1, 3)}`);
+        requestAnimationFrame(() => card.classList.add("reveal-visible"));
+    });
+
     // Render sparklines
     coins.forEach((c, i) => {
         const canvas = $(`#spark-${i}`);
         if (!canvas || !c.sparkline.length) return;
-        const color = c.price_change_percentage_24h >= 0 ? "#0ecb81" : "#f6465d";
+        const color = c.price_change_percentage_24h >= 0 ? "#0f8a5f" : "#b54848";
         new Chart(canvas, {
             type: "line",
             data: {
@@ -592,9 +771,10 @@ function renderMarket(coins) {
     // Click to select
     grid.querySelectorAll(".market-card").forEach(card => {
         card.addEventListener("click", () => {
-            selectedCrypto = { id: card.dataset.id, name: card.dataset.name };
+            selectedCrypto = { id: card.dataset.id, name: card.dataset.name, symbol: card.dataset.symbol || "" };
             $("#crypto-id").value = card.dataset.id;
             $("#crypto-name").value = card.dataset.name;
+            $("#crypto-symbol").value = card.dataset.symbol || "";
             $("#price-above").value = "";
             $("#price-below").value = "";
             clearDragLines();
@@ -673,11 +853,11 @@ function showToast(msg) {
         bottom: "32px",
         left: "50%",
         transform: "translateX(-50%)",
-        background: "#1e2329",
-        border: "1px solid #0ecb81",
-        color: "#0ecb81",
+        background: "#111827",
+        border: "1px solid #0f766e",
+        color: "#ffffff",
         padding: "12px 24px",
-        borderRadius: "4px",
+        borderRadius: "999px",
         fontSize: "0.9rem",
         fontWeight: "600",
         zIndex: "600",

@@ -1,9 +1,18 @@
 import os
-from flask import Flask, render_template, request, jsonify
+from concurrent.futures import ThreadPoolExecutor
+from flask import Flask, render_template, request, jsonify, send_from_directory
 from dotenv import load_dotenv
 from apscheduler.schedulers.background import BackgroundScheduler
 from models import db, Alert
-from price_checker import search_cryptos, get_prices, get_supported_currencies, get_market_chart, get_top_coins
+from price_checker import (
+    search_cryptos,
+    get_prices,
+    get_supported_currencies,
+    get_market_chart,
+    get_top_coins,
+    get_fast_price,
+    get_fast_market_chart,
+)
 from scheduler import check_alerts
 
 load_dotenv()
@@ -26,7 +35,37 @@ sched.start()
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    def fetch_bootstrap():
+        try:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                chart_future = executor.submit(get_fast_market_chart, "bitcoin", "usd", 7, "BTC")
+                price_future = executor.submit(get_fast_price, "bitcoin", "usd", "BTC")
+
+                chart = chart_future.result() or get_market_chart("bitcoin", "usd", 7)
+                price = price_future.result()
+
+                prices = {"bitcoin": {"usd": price if price is not None else None}}
+
+            return {
+                "market": [],
+                "chart": chart,
+                "prices": {
+                    "bitcoin": prices.get("bitcoin", {}).get("usd"),
+                    "ethereum": None,
+                    "binancecoin": None,
+                },
+            }
+        except Exception as exc:
+            print(f"[APP] Bootstrap data error: {exc}")
+            return {"market": [], "chart": {"prices": []}, "prices": {}}
+
+    bootstrap = fetch_bootstrap()
+    return render_template("index.html", initial_data=bootstrap)
+
+
+@app.route("/icon.png")
+def site_icon():
+    return send_from_directory(app.root_path, "icon.png", mimetype="image/png")
 
 
 @app.route("/api/search", methods=["GET"])
@@ -46,10 +85,13 @@ def api_currencies():
 def api_price():
     crypto_id = request.args.get("crypto_id", "")
     currency = request.args.get("currency", "usd")
+    symbol = request.args.get("symbol", "")
     if not crypto_id:
         return jsonify({"error": "crypto_id requerido"}), 400
-    prices = get_prices([crypto_id], [currency])
-    price = prices.get(crypto_id, {}).get(currency)
+    price = get_fast_price(crypto_id, currency, symbol or None)
+    if price is None:
+        prices = get_prices([crypto_id], [currency])
+        price = prices.get(crypto_id, {}).get(currency)
     return jsonify({"price": price})
 
 
@@ -58,7 +100,9 @@ def api_market_chart():
     crypto_id = request.args.get("crypto_id", "bitcoin")
     currency = request.args.get("currency", "usd")
     days = request.args.get("days", 7, type=int)
-    return jsonify(get_market_chart(crypto_id, currency, days))
+    symbol = request.args.get("symbol", "")
+    fast_chart = get_fast_market_chart(crypto_id, currency, days, symbol or None)
+    return jsonify(fast_chart or get_market_chart(crypto_id, currency, days))
 
 
 @app.route("/api/top_coins", methods=["GET"])
